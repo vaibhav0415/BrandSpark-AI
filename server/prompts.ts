@@ -22,7 +22,7 @@ tone must be exactly one of: ${TONES.join(", ")}
 Brand description: ${JSON.stringify(description)}`;
 }
 
-function ideasPrompt(profile: BrandProfile): string {
+function ideasPrompt(profile: BrandProfile, count: number, avoid: string[] = []): string {
   const isInstagram = profile.platform === "instagram";
   const persona = isInstagram ? "Instagram Content Director" : "LinkedIn and Executive Branding Director";
   const formats = isInstagram
@@ -41,14 +41,14 @@ JSON shape:
       "body": "short summary of the main content",
       "cta": "call to action",
       "format": "one of: ${formats}",
-      "postTime": "e.g. Tuesday 7pm EST",
+      "postTime": "e.g. Tuesday 7pm",
       "viralityScore": 85,
       "isFounderPost": false
     }
   ],
   "optimalWindows": {
-    "primaryWindow": "e.g. Tuesday-Thursday 7-9pm EST",
-    "secondaryWindow": "e.g. Saturday 10am-12pm EST",
+    "primaryWindow": "e.g. Tuesday-Thursday 7-9pm",
+    "secondaryWindow": "e.g. Saturday 10am-12pm",
     "bestDays": ["Tuesday", "Wednesday", "Thursday"],
     "timezoneLogic": "why these times work",
     "engagementStrategy": "2-3 sentences"
@@ -56,7 +56,12 @@ JSON shape:
 }
 
 Rules:
-- Generate exactly 5 ideas
+- Generate exactly ${count} idea(s)
+- Write the caption, hook, body, call to action and strategy text in ${profile.language}
+- Keep the JSON keys, "format" and day names in English
+- All posting times must be in the audience's time zone: ${profile.region}
+- The caption must start with the hook
+- The caption is published as written: no format names, labels or notes to the author
 - viralityScore is a number from 0 to 100
 - isFounderPost is true if the post should come from the founder personally
 - ${emojiRule}
@@ -67,7 +72,8 @@ Brand context:
 - Industry: ${JSON.stringify(profile.industry)}
 - Tone: ${profile.tone}
 - Target audience: ${JSON.stringify(profile.targetAudience)}
-- Voice reference: ${JSON.stringify(profile.pastCaptions || "None provided")}`;
+- Voice reference: ${JSON.stringify(profile.pastCaptions || "None provided")}
+${avoid.length ? `\nUse a clearly different angle from these existing hooks: ${JSON.stringify(avoid)}` : ""}`;
 }
 
 function hashtagPrompt(platform: Platform, topic: string, nicheKeyword: string): string {
@@ -100,7 +106,9 @@ export function buildPrompt(request: GenerateRequest): string {
     case "scan":
       return scanPrompt(request.description);
     case "ideas":
-      return ideasPrompt(request.profile);
+      return ideasPrompt(request.profile, 5);
+    case "idea":
+      return ideasPrompt(request.profile, 1, request.avoid);
     case "hashtags":
       return hashtagPrompt(request.platform, request.topic, request.nicheKeyword);
   }

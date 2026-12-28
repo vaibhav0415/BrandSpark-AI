@@ -3,6 +3,20 @@
 export const TONES = ["professional", "playful", "bold", "minimal", "luxury"] as const;
 export const PLATFORMS = ["instagram", "linkedin"] as const;
 
+export const LANGUAGES = ["English", "Hindi", "Hinglish"] as const;
+export const REGIONS = [
+  "India (IST)",
+  "US Eastern (ET)",
+  "US Pacific (PT)",
+  "United Kingdom (UK time)",
+  "Central Europe (CET)",
+  "UAE (GST)",
+  "Singapore (SGT)",
+  "Australia East (AEST)",
+] as const;
+
+export type Language = (typeof LANGUAGES)[number];
+export type Region = (typeof REGIONS)[number];
 export type Tone = (typeof TONES)[number];
 export type Platform = (typeof PLATFORMS)[number];
 
@@ -17,6 +31,8 @@ export type BrandProfile = {
   targetAudience: string;
   pastCaptions: string;
   platform: Platform;
+  language: Language;
+  region: Region;
 };
 
 export type ContentIdea = {
@@ -44,16 +60,18 @@ export type HashtagTiers = {
   broad: string[];
 };
 
-export type ScanResult = Omit<BrandProfile, "platform">;
+export type ScanResult = Omit<BrandProfile, "platform" | "language" | "region">;
 export type IdeasResult = { ideas: ContentIdea[]; windows: PostingWindows };
 
 export type GenerateRequest =
   | { action: "scan"; description: string }
   | { action: "ideas"; profile: BrandProfile }
+  | { action: "idea"; profile: BrandProfile; avoid: string[] }
   | { action: "hashtags"; platform: Platform; topic: string; nicheKeyword: string };
 
 export type GenerateResults = {
   scan: ScanResult;
   ideas: IdeasResult;
+  idea: ContentIdea;
   hashtags: HashtagTiers;
 };

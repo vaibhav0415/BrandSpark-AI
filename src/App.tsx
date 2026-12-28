@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import type { ContentIdea, HashtagTiers, IdeasResult, Platform } from "../shared/types";
+import { useEffect, useRef, useState } from "react";
+import type { ContentIdea, Platform } from "../shared/types";
 import { BrandPanel } from "./components/BrandPanel";
 import { HashtagBank } from "./components/HashtagBank";
 import { HashtagPanel, type HashtagQuery } from "./components/HashtagPanel";
@@ -8,7 +8,9 @@ import { ScanPanel } from "./components/ScanPanel";
 import { TimingPanel } from "./components/TimingPanel";
 import { useAsync } from "./hooks/useAsync";
 import { useBrandProfile } from "./hooks/useBrandProfile";
+import { useStoredResults } from "./hooks/useStoredResults";
 import { generate } from "./lib/api";
+import { downloadIdeas } from "./lib/csv";
 
 const TABS = [
   { id: "ideas", label: "✦ Content ideas" },
@@ -17,23 +19,52 @@ const TABS = [
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
-// Results are kept per platform so Instagram content never shows up as LinkedIn content.
-type Results = Partial<Record<Platform, { ideas?: IdeasResult; hashtags?: HashtagTiers }>>;
 
 export default function App() {
   const [profile, updateProfile] = useBrandProfile();
   const [query, setQuery] = useState<HashtagQuery>({ topic: "", nicheKeyword: "" });
-  const [results, setResults] = useState<Results>({});
+  const [results, saveResult] = useStoredResults();
+  const [regenerating, setRegenerating] = useState<ContentIdea>();
+  const [scrollRequest, setScrollRequest] = useState(0);
+  const workspace = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<Tab>("ideas");
   const [toast, setToast] = useState("");
   const toastTimer = useRef<number>(undefined);
   const ideasTask = useAsync();
   const hashtagTask = useAsync();
+  const regenerateTask = useAsync();
 
   const current = results[profile.platform];
 
-  function saveResult(platform: Platform, changes: Results[Platform]) {
-    setResults((prev) => ({ ...prev, [platform]: { ...prev[platform], ...changes } }));
+  // On small screens the results sit below the forms, so bring them into view.
+  useEffect(() => {
+    const box = workspace.current?.getBoundingClientRect();
+    if (scrollRequest && box && (box.top < 0 || box.top > window.innerHeight / 2)) {
+      workspace.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [scrollRequest]);
+
+  function showResults(tab: Tab) {
+    setActiveTab(tab);
+    setScrollRequest((count) => count + 1);
+  }
+
+  function regenerateIdea(idea: ContentIdea) {
+    const platform: Platform = profile.platform;
+    const saved = current?.ideas;
+    if (!saved) return;
+    setRegenerating(idea);
+    regenerateTask.run(async () => {
+      try {
+        const avoid = saved.ideas.map((item) => item.hook);
+        const next = await generate({ action: "idea", profile, avoid });
+        saveResult(platform, (prev) =>
+          prev.ideas ? { ideas: { ...prev.ideas, ideas: prev.ideas.ideas.map((item) => (item === idea ? next : item)) } } : {},
+        );
+      } finally {
+        setRegenerating(undefined);
+      }
+    });
   }
 
   function showToast(message: string) {
@@ -51,8 +82,9 @@ export default function App() {
 
   function generateIdeas() {
     ideasTask.run(async () => {
-      saveResult(profile.platform, { ideas: await generate({ action: "ideas", profile }) });
-      setActiveTab("ideas");
+      const ideas = await generate({ action: "ideas", profile });
+      saveResult(profile.platform, () => ({ ideas }));
+      showResults("ideas");
       setQuery((prev) => (prev.topic ? prev : { ...prev, topic: profile.industry }));
     });
   }
@@ -60,8 +92,8 @@ export default function App() {
   function generateHashtags(next: HashtagQuery) {
     hashtagTask.run(async () => {
       const hashtags = await generate({ action: "hashtags", platform: profile.platform, ...next });
-      saveResult(profile.platform, { hashtags });
-      setActiveTab("hashtags");
+      saveResult(profile.platform, () => ({ hashtags }));
+      showResults("hashtags");
     });
   }
 
@@ -98,7 +130,7 @@ export default function App() {
               onGenerate={() => generateHashtags(query)} loading={hashtagTask.loading} error={hashtagTask.error} />
           </div>
 
-          <div className="workspace">
+          <div className="workspace" ref={workspace}>
             <nav className="tabs" aria-label="Results">
               {TABS.map((tab) => (
                 <button key={tab.id} className="tab" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
@@ -109,7 +141,9 @@ export default function App() {
             <div className="workspace-body" aria-busy={ideasTask.loading || hashtagTask.loading}>
               {activeTab === "ideas" && (
                 <IdeaList ideas={current?.ideas?.ideas ?? []} platform={profile.platform} onCopy={copyText}
-                  onMatchHashtags={matchHashtags} hashtagsBusy={hashtagTask.loading} />
+                  onMatchHashtags={matchHashtags} hashtagsBusy={hashtagTask.loading}
+                  onRegenerate={regenerateIdea} regenerating={regenerating} regenerateError={regenerateTask.error}
+                  onExport={() => downloadIdeas(current?.ideas?.ideas ?? [], profile.platform)} />
               )}
               {activeTab === "hashtags" && <HashtagBank hashtags={current?.hashtags} onCopy={copyText} />}
               {activeTab === "timing" && <TimingPanel windows={current?.ideas?.windows} />}
