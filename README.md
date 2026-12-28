@@ -4,6 +4,13 @@ Generates content ideas, hashtags and posting times for Instagram and LinkedIn.
 
 Built with React, TypeScript and Vite. AI requests go to [Groq](https://groq.com) through a server function, so the API key never reaches the browser.
 
+## Features
+
+- Content ideas in English, Hindi or Hinglish
+- Posting times in the audience's time zone
+- Regenerate a single idea
+- Results saved in the browser, with CSV export
+
 ## Run locally
 
 1. Install dependencies: `npm ci`
@@ -18,6 +25,7 @@ Built with React, TypeScript and Vite. AI requests go to [Groq](https://groq.com
 | `npm run dev` | Development server, including `/api/generate` |
 | `npm run build` | Type check and production build |
 | `npm run lint` | Lint |
+| `npm test` | Unit tests |
 
 ## Structure
 

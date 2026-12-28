@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PLATFORMS, TONES, type BrandProfile } from "../../shared/types";
+import { LANGUAGES, PLATFORMS, REGIONS, TONES, type BrandProfile } from "../../shared/types";
 
 const STORAGE_KEY = "brandspark.profile";
 
@@ -10,12 +10,15 @@ const EMPTY: BrandProfile = {
   targetAudience: "",
   pastCaptions: "",
   platform: "instagram",
+  language: "English",
+  region: "India (IST)",
 };
 
 function load(): BrandProfile {
   try {
     const saved = { ...EMPTY, ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") };
-    const valid = TONES.includes(saved.tone) && PLATFORMS.includes(saved.platform);
+    const valid = TONES.includes(saved.tone) && PLATFORMS.includes(saved.platform) &&
+      LANGUAGES.includes(saved.language) && REGIONS.includes(saved.region);
     return valid ? saved : EMPTY;
   } catch {
     return EMPTY;

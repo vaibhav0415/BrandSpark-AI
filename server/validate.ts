@@ -1,6 +1,8 @@
 // Never trust input from the browser or output from the AI model: check both.
-import { LIMITS, PLATFORMS, TONES } from "../shared/types.js";
+import { LANGUAGES, LIMITS, PLATFORMS, REGIONS, TONES } from "../shared/types.js";
 import type {
+  BrandProfile,
+  ContentIdea,
   GenerateRequest,
   HashtagTiers,
   IdeasResult,
@@ -52,6 +54,22 @@ function platformInput(value: unknown): Platform {
   return platform;
 }
 
+function profileInput(value: unknown): BrandProfile {
+  const profile = asObject(value);
+  const { shortText, longText } = LIMITS;
+
+  return {
+    brandName: input(profile.brandName, "Brand name", shortText),
+    industry: input(profile.industry, "Industry", shortText),
+    targetAudience: input(profile.targetAudience, "Target audience", shortText),
+    pastCaptions: input(profile.pastCaptions, "Example captions", longText, false),
+    tone: oneOf(profile.tone, TONES) ?? "professional",
+    platform: platformInput(profile.platform),
+    language: oneOf(profile.language, LANGUAGES) ?? "English",
+    region: oneOf(profile.region, REGIONS) ?? "India (IST)",
+  };
+}
+
 export function parseRequest(body: unknown): GenerateRequest {
   const data = asObject(body);
   const { shortText, longText } = LIMITS;
@@ -59,20 +77,14 @@ export function parseRequest(body: unknown): GenerateRequest {
   switch (data.action) {
     case "scan":
       return { action: "scan", description: input(data.description, "Brand description", longText) };
-    case "ideas": {
-      const profile = asObject(data.profile);
+    case "ideas":
+      return { action: "ideas", profile: profileInput(data.profile) };
+    case "idea":
       return {
-        action: "ideas",
-        profile: {
-          brandName: input(profile.brandName, "Brand name", shortText),
-          industry: input(profile.industry, "Industry", shortText),
-          targetAudience: input(profile.targetAudience, "Target audience", shortText),
-          pastCaptions: input(profile.pastCaptions, "Example captions", longText, false),
-          tone: oneOf(profile.tone, TONES) ?? "professional",
-          platform: platformInput(profile.platform),
-        },
+        action: "idea",
+        profile: profileInput(data.profile),
+        avoid: textList(data.avoid).slice(0, 10).map((hook) => hook.slice(0, shortText)),
       };
-    }
     case "hashtags":
       return {
         action: "hashtags",
@@ -102,10 +114,8 @@ export function toScanResult(raw: unknown): ScanResult {
   return result;
 }
 
-export function toIdeasResult(raw: unknown): IdeasResult {
-  const data = asObject(raw);
-  const windows = asObject(data.optimalWindows);
-  const ideas = (Array.isArray(data.ideas) ? data.ideas : [])
+function toIdeaList(value: unknown): ContentIdea[] {
+  return (Array.isArray(value) ? value : [])
     .map(asObject)
     .map((idea) => ({
       caption: text(idea.caption),
@@ -117,9 +127,19 @@ export function toIdeasResult(raw: unknown): IdeasResult {
       viralityScore: Math.round(Math.min(100, Math.max(0, Number(idea.viralityScore) || 0))),
       isFounderPost: idea.isFounderPost === true || idea.isFounderPost === "true",
     }))
-    .filter((idea) => idea.caption || idea.hook || idea.body)
-    .sort((a, b) => b.viralityScore - a.viralityScore);
+    .filter((idea) => idea.caption || idea.hook || idea.body);
+}
 
+export function toIdea(raw: unknown): ContentIdea {
+  const [idea] = toIdeaList(asObject(raw).ideas);
+  if (!idea) throw new HttpError(502, BAD_RESPONSE);
+  return idea;
+}
+
+export function toIdeasResult(raw: unknown): IdeasResult {
+  const data = asObject(raw);
+  const windows = asObject(data.optimalWindows);
+  const ideas = toIdeaList(data.ideas).sort((a, b) => b.viralityScore - a.viralityScore);
   if (ideas.length === 0) throw new HttpError(502, BAD_RESPONSE);
 
   return {

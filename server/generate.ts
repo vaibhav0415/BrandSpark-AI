@@ -1,9 +1,11 @@
 import { buildPrompt, SYSTEM_PROMPT } from "./prompts.js";
-import { HttpError, parseRequest, toHashtags, toIdeasResult, toScanResult } from "./validate.js";
+import { HttpError, parseRequest, toHashtags, toIdea, toIdeasResult, toScanResult } from "./validate.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
-const MAX_BODY_CHARS = 10_000;
+const MAX_BODY_CHARS = 20_000;
+// Kept small so the free plan's tokens-per-minute limit is not used up by one request.
+const MAX_TOKENS = { scan: 1500, ideas: 5500, idea: 2000, hashtags: 2000 };
 
 // Best-effort limit: each serverless instance keeps its own counts.
 const WINDOW_MS = 60_000;
@@ -20,7 +22,7 @@ function checkRateLimit(ip: string) {
   hits.set(ip, [...recent, now]);
 }
 
-async function askModel(prompt: string): Promise<unknown> {
+async function askModel(prompt: string, maxTokens: number): Promise<unknown> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new HttpError(500, "The server is missing GROQ_API_KEY.");
 
@@ -34,7 +36,7 @@ async function askModel(prompt: string): Promise<unknown> {
         { role: "user", content: prompt },
       ],
       temperature: 0.7,
-      max_completion_tokens: 6000,
+      max_completion_tokens: maxTokens,
       reasoning_effort: "low",
       include_reasoning: false,
       response_format: { type: "json_object" },
@@ -74,8 +76,8 @@ export async function handleGenerate(request: Request): Promise<Response> {
     }
 
     const input = parseRequest(body);
-    const answer = await askModel(buildPrompt(input));
-    const toResult = { scan: toScanResult, ideas: toIdeasResult, hashtags: toHashtags }[input.action];
+    const answer = await askModel(buildPrompt(input), MAX_TOKENS[input.action]);
+    const toResult = { scan: toScanResult, ideas: toIdeasResult, idea: toIdea, hashtags: toHashtags }[input.action];
 
     return Response.json(toResult(answer));
   } catch (error) {

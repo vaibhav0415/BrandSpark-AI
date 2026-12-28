@@ -1,4 +1,7 @@
-import { LIMITS, PLATFORMS, TONES, type BrandProfile, type Tone } from "../../shared/types";
+import {
+  LANGUAGES, LIMITS, PLATFORMS, REGIONS, TONES,
+  type BrandProfile, type Language, type Region, type Tone,
+} from "../../shared/types";
 import { ErrorMessage, Field, Panel } from "./ui";
 
 const PLATFORM_LABEL = { instagram: "📸 Instagram", linkedin: "💼 LinkedIn" };
@@ -51,6 +54,25 @@ export function BrandPanel({ profile, onChange, onGenerate, loading, error }: {
             )}
           </Field>
           {textInput("targetAudience", "Target audience", "e.g. Busy gym-goers")}
+        </div>
+
+        <div className="row">
+          <Field label="Content language">
+            {(id) => (
+              <select id={id} className="input" value={profile.language}
+                onChange={(e) => onChange({ language: e.target.value as Language })}>
+                {LANGUAGES.map((language) => <option key={language}>{language}</option>)}
+              </select>
+            )}
+          </Field>
+          <Field label="Audience time zone">
+            {(id) => (
+              <select id={id} className="input" value={profile.region}
+                onChange={(e) => onChange({ region: e.target.value as Region })}>
+                {REGIONS.map((region) => <option key={region}>{region}</option>)}
+              </select>
+            )}
+          </Field>
         </div>
 
         <Field label="Example captions (optional)">
